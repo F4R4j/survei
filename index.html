@@ -268,9 +268,7 @@ function setupNoButton() {
   const no = $("#no");
   const slot = $("#slot");
   const GAP = 16;
-  let moves = 0;
   let offset = [0, 0];
-  let dodgedPress = false;
 
   // Posisi tujuan, bukan posisi di tengah animasi.
   function currentBox() {
@@ -286,7 +284,15 @@ function setupNoButton() {
       : { x: 0, y: 0, w: innerWidth, h: innerHeight };
   }
 
-  function relocate() {
+  // Jarak titik ke tepi kotak, 0 kalau titiknya di dalam.
+  function distance(point, x, y, w, h) {
+    const dx = Math.max(x - point.clientX, 0, point.clientX - x - w);
+    const dy = Math.max(y - point.clientY, 0, point.clientY - y - h);
+    return Math.hypot(dx, dy);
+  }
+
+  function relocate(pointer) {
+    if (no.disabled) return;
     const box = currentBox();
     const area = visibleArea();
     const base = slot.getBoundingClientRect();
@@ -300,41 +306,32 @@ function setupNoButton() {
       for (let i = 0; i < 300; i++) {
         const x = area.x + GAP + Math.random() * Math.max(0, area.w - box.w - GAP * 2);
         const y = area.y + GAP + Math.random() * Math.max(0, area.h - box.h - GAP * 2);
-        const farEnough = Math.hypot(x - box.x, y - box.y) > 90;
+        const farEnough = !pointer || distance(pointer, x, y, box.w, box.h) > 60;
         if (farEnough && !obstacles.some((selector) => overlaps(x, y, selector))) {
           offset = [x - base.left, y - base.top];
           no.style.transform = `translate(${offset[0]}px, ${offset[1]}px)`;
-          return true;
+          return;
         }
       }
     }
-    return false;
   }
 
-  function dodge() {
-    if (no.disabled || moves >= 5 || !relocate()) return false;
-    moves++;
-    return true;
-  }
-
-  no.addEventListener("pointerdown", () => { dodgedPress = dodge(); });
+  no.addEventListener("pointerdown", relocate);
   no.addEventListener("click", (event) => {
-    // detail 0 = keyboard atau pembaca layar, langsung diterima.
-    if (dodgedPress && event.detail !== 0) return;
+    // Sentuhan dan mouse tidak pernah berhasil. detail 0 = keyboard atau pembaca layar, tetap diterima.
+    if (event.detail !== 0) return;
     showMessage("Siap, makasih sudah isi surveinya :)");
   });
 
-  main.addEventListener("pointermove", (event) => {
+  document.addEventListener("pointermove", (event) => {
     if (event.pointerType !== "mouse" || !no.isConnected) return;
     const { x, y, w, h } = currentBox();
-    const dx = Math.max(x - event.clientX, 0, event.clientX - x - w);
-    const dy = Math.max(y - event.clientY, 0, event.clientY - y - h);
-    if (Math.hypot(dx, dy) < 28) dodge();
+    if (distance(event, x, y, w, h) < 50) relocate(event);
   });
 
   // Keyboard terbuka atau layar diputar: tarik tombol kembali ke area terlihat.
   (window.visualViewport ?? window).addEventListener("resize", () => {
-    if (!moves || !no.isConnected) return;
+    if (!no.style.transform || !no.isConnected) return;
     const { x, y, w, h } = currentBox();
     const area = visibleArea();
     if (x < area.x || y < area.y || x + w > area.x + area.w || y + h > area.y + area.h) relocate();
