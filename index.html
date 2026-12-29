@@ -269,6 +269,7 @@ function setupNoButton() {
   const slot = $("#slot");
   const GAP = 16;
   let offset = [0, 0];
+  let cursor; // posisi mouse terakhir, kosong di layar sentuh
 
   // Posisi tujuan, bukan posisi di tengah animasi.
   function currentBox() {
@@ -325,9 +326,15 @@ function setupNoButton() {
 
   document.addEventListener("pointermove", (event) => {
     if (event.pointerType !== "mouse" || !no.isConnected) return;
+    cursor = event;
     const { x, y, w, h } = currentBox();
     if (distance(event, x, y, w, h) < 50) relocate(event);
   });
+
+  // Bergerak terus walau tidak disentuh, kecuali pengguna meminta animasi dikurangi.
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const timer = setInterval(() => no.isConnected ? relocate(cursor) : clearInterval(timer), 900);
+  }
 
   // Keyboard terbuka atau layar diputar: tarik tombol kembali ke area terlihat.
   (window.visualViewport ?? window).addEventListener("resize", () => {
