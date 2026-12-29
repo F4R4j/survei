@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Cuma 2 menit">
+<meta name="theme-color" content="#f1f6f4">
+<title>Survei Kesadaran Keamanan Siber</title>
+<style>
+  :root {
+    --ink: #12303a;
+    --muted: #4c666e;
+    --paper: #f1f6f4;
+    --line: #b9cbc8;
+    --main: #0b6350;
+    --tint: #dcefe8;
+    --error: #a92b1d;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    display: flex;
+    flex-direction: column;
+    max-width: 480px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+    background: var(--paper);
+    color: var(--ink);
+    font: 1.0625rem/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  header { margin-bottom: 36px; }
+  header h1 { font-size: 1.0625rem; font-weight: 700; }
+  header p, #count, .note { font-size: .9375rem; color: var(--muted); }
+  /* Progress bar meniru indikator kekuatan password: makin jauh, makin hijau. */
+  #bar { display: flex; gap: 5px; margin: 18px 0 8px; }
+  #bar i { flex: 1; height: 7px; border-radius: 4px; background: #d3dfdc; transition: background-color .4s; }
+  #bar i.on { background: var(--level); }
+
+  main { flex: 1; display: flex; flex-direction: column; animation: in .28s ease-out; }
+  main.out { opacity: 0; transform: translateX(-16px); transition: opacity .16s, transform .16s; animation: none; }
+  @keyframes in { from { opacity: 0; transform: translateX(16px); } }
+
+  form { flex: 1; display: flex; flex-direction: column; }
+  fieldset { border: 0; padding: 0; min-width: 0; }
+  legend { padding: 0; }
+  h2 { font-size: 1.75rem; line-height: 1.2; font-weight: 700; letter-spacing: -.015em; text-wrap: balance; }
+  h2:focus { outline: none; }
+  .hint { margin-top: 8px; color: var(--muted); }
+
+  .options { display: grid; gap: 10px; margin: 24px 0; }
+  .options label {
+    display: flex; align-items: center; gap: 14px;
+    min-height: 58px; padding: 12px 16px;
+    border: 2px solid var(--line); border-radius: 12px;
+    background: #fff; font-weight: 500; cursor: pointer;
+    transition: background-color .15s, border-color .15s;
+  }
+  .options label:has(:checked) { border-color: var(--main); background: var(--tint); }
+  .options input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--main); }
+
+  button {
+    min-height: 56px; padding: 0 24px;
+    border: 2px solid var(--main); border-radius: 12px;
+    background: var(--main); color: #fff;
+    font: inherit; font-weight: 650; cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:disabled { border-color: #d3dfdc; background: #d3dfdc; color: var(--muted); cursor: not-allowed; }
+  .next { width: 100%; margin-top: auto; }
+  .message { margin: auto 0; }
+
+  .phone {
+    width: 100%; height: 58px; margin: 24px 0 8px; padding: 0 16px;
+    border: 2px solid var(--line); border-radius: 12px;
+    background: #fff; color: inherit; font: inherit; font-size: 1.25rem;
+  }
+  .phone[aria-invalid=true] { border-color: var(--error); }
+  #error { min-height: calc(2.9em + 16px); padding: 6px 0 10px; color: var(--error); font-size: .9375rem; }
+  #slot { align-self: center; margin-top: 14px; }
+  #no {
+    position: relative; z-index: 1; width: 150px; padding: 0;
+    border-color: var(--line); background: #fff; color: var(--ink);
+    user-select: none; -webkit-user-select: none;
+    transition: transform .2s ease-out;
+  }
+
+  :focus-visible, .options label:has(:focus-visible) { outline: 3px solid #e09a1a; outline-offset: 2px; }
+  .options input:focus-visible { outline: none; }
+  @media (prefers-reduced-motion: reduce) {
+    *, main.out { animation: none; transition: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Survei Kesadaran Keamanan Siber</h1>
+  <p>Cuma 2 menit</p>
+  <div id="bar" role="progressbar" aria-label="Progres survei" aria-valuemin="1" aria-valuemax="10"></div>
+  <p id="count"></p>
+</header>
+<main></main>
+<noscript>Aktifkan JavaScript untuk mengisi survei ini.</noscript>
+
+<script>
+// Isi dari dashboard Supabase. Pakai HANYA publishable key (sb_publishable_...) atau anon key.
+// JANGAN pernah menaruh secret key (sb_secret_...) atau service_role di sini: file ini bisa dibaca semua orang.
+const SUPABASE_URL = "https://parlcavgpapeohhsmkor.supabase.co";
+const SUPABASE_KEY = "sb_publishable_NyAuCvlJgUtXGL1gtQ1vvw_ELvNBOKh";
+
+// Teks pilihan harus sama persis dengan constraint di supabase.sql.
+const QUESTIONS = [
+  ["Seberapa aman kamu merasa saat internetan?", ["Aman", "Biasa aja", "Kurang aman"]],
+  ["Pernah kena phishing?", ["Pernah", "Belum", "Nggak yakin"]],
+  ["Kalau pernah, apa efeknya?", ["Akun diambil alih", "Uang hilang", "Data bocor", "Nggak ada efek", "Belum pernah"]],
+  ["Password kamu dipakai di berapa akun?", ["Beda semua", "2–3 akun", "Satu untuk semua"]],
+  ["Sudah pakai verifikasi dua langkah (2FA)?", ["Sudah", "Sebagian", "Belum"]],
+  ["Mana saja yang sudah kamu terapkan?", ["Password manager", "2FA", "Update rutin", "Cek link sebelum klik", "Belum ada"], true],
+  ["Ada pesan “Selamat, kamu menang 50 juta!” Kamu ngapain?", ["Klik", "Abaikan", "Blokir"]],
+  ["Pernah buka m-banking pakai WiFi publik?", ["Sering", "Pernah", "Nggak pernah"]],
+  ["Menurut kamu, seberapa penting keamanan siber?", ["Penting banget", "Lumayan", "Biasa aja"]],
+];
+
+const answers = {}; // hanya di memori, baru dikirim saat Kirim ditekan
+
+const $ = (selector) => document.querySelector(selector);
+const main = $("main");
+$("#bar").innerHTML = "<i></i>".repeat(10);
+
+function setProgress(n) {
+  $("#bar").style.setProperty("--level", `hsl(${35 + n * 12} 70% 38%)`);
+  $("#bar").setAttribute("aria-valuenow", n);
+  [...$("#bar").children].forEach((segment, i) => segment.classList.toggle("on", i < n));
+  $("#count").textContent = `Pertanyaan ${n} dari 10`;
+}
+
+function show(html, setup) {
+  main.inert = true; // cegah tekan ganda selama transisi
+  main.className = "out";
+  setTimeout(() => {
+    main.innerHTML = html;
+    main.className = "";
+    main.inert = false;
+    scrollTo(0, 0);
+    setup?.();
+    $("h2").focus({ preventScroll: true });
+  }, 160);
+}
+
+function onSubmit(handler) {
+  $("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    handler();
+  });
+}
+
+const showMessage = (text) => show(`<div class="message"><h2 tabindex="-1">${text}</h2></div>`);
+
+function showQuestion(index) {
+  const [question, options, multiple] = QUESTIONS[index];
+  setProgress(index + 1);
+  show(`
+    <form>
+      <fieldset>
+        <legend><h2 tabindex="-1">${question}</h2></legend>
+        ${multiple ? '<p class="hint">Boleh pilih lebih dari satu.</p>' : ""}
+        <div class="options">
+          ${options.map((text) => `<label><input type="${multiple ? "checkbox" : "radio"}" name="answer" value="${text}">${text}</label>`).join("")}
+        </div>
+      </fieldset>
+      <button class="next" disabled>Next</button>
+    </form>`, () => {
+    $("form").addEventListener("change", ({ target }) => {
+      if (multiple && target.checked) {
+        // "Belum ada" (pilihan terakhir) tidak bisa digabung dengan pilihan lain.
+        const inputs = [...main.querySelectorAll("input")];
+        const none = inputs.at(-1);
+        inputs.forEach((input) => { if ((input === none) !== (target === none)) input.checked = false; });
+      }
+      $(".next").disabled = !$("input:checked");
+    });
+    onSubmit(() => {
+      const picked = [...main.querySelectorAll("input:checked")].map((input) => input.value);
+      answers[`q${index + 1}`] = multiple ? picked : picked[0];
+      index + 1 < QUESTIONS.length ? showQuestion(index + 1) : showLastIntro();
+    });
+  });
+}
+
+function showStatement(text, next) {
+  show(`<form><h2 class="message" tabindex="-1">${text}</h2><button class="next">Next</button></form>`, () => onSubmit(next));
+}
+
+function showLastIntro() {
+  setProgress(10);
+  showStatement("Ini pertanyaan terakhir.", () =>
+    showStatement("Dan jujur, ini yang paling aku butuhin.", showPhone));
+}
+
+function showPhone() {
+  show(`
+    <form novalidate>
+      <h2 tabindex="-1" id="ask">Boleh minta nomor WA kamu?</h2>
+      <input class="phone" type="tel" autocomplete="tel" placeholder="08xxxxxxxxxx" aria-labelledby="ask" aria-describedby="note error">
+      <p class="note" id="note">Kalau kamu pencet Kirim, jawaban dan nomormu disimpan dan cuma dilihat Faraj.</p>
+      <p id="error" role="alert"></p>
+      <button id="send">Kirim</button>
+      <span id="slot"><button type="button" id="no">Nggak dulu</button></span>
+    </form>`, () => {
+    onSubmit(sendNumber);
+    setupNoButton();
+  });
+}
+
+// 08... atau +62..., total 10–14 digit. Spasi, titik, strip, dan kurung diabaikan.
+function cleanNumber(raw) {
+  const number = raw.replace(/[\s().-]/g, "");
+  return /^(08\d{8,12}|\+62[1-9]\d{7,11})$/.test(number) ? number : null;
+}
+
+let submission = {};
+
+async function sendNumber() {
+  const input = $(".phone");
+  const number = cleanNumber(input.value);
+  input.setAttribute("aria-invalid", !number);
+  if (!number) {
+    $("#error").textContent = input.value.trim()
+      ? "Nomornya belum pas. Awali 08 atau +62, 10–14 digit."
+      : "Isi nomor WA kamu dulu ya.";
+    input.focus();
+    return;
+  }
+
+  // ID tetap sama saat mencoba lagi, jadi kiriman yang ternyata sudah masuk tidak tersimpan dua kali.
+  if (submission.wa_number !== number) submission = { id: crypto.randomUUID(), ...answers, wa_number: number };
+
+  const controls = [input, $("#send"), $("#no")];
+  controls.forEach((control) => { control.disabled = true; });
+  $("#send").textContent = "Mengirim...";
+  $("#error").textContent = "";
+
+  let error;
+  try {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/responses`, {
+      method: "POST",
+      headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify(submission),
+      signal: AbortSignal.timeout(15000),
+    });
+    // 409 = ID ini sudah tersimpan dari percobaan sebelumnya.
+    if (response.ok || response.status === 409) {
+      showMessage("Makasih, sudah sampai ke Faraj :)");
+      return;
+    }
+    error = `Belum tersimpan (kode ${response.status}). Coba tekan Kirim lagi.`;
+  } catch {
+    error = "Belum terkirim. Cek internetmu, lalu tekan Kirim lagi.";
+  }
+  controls.forEach((control) => { control.disabled = false; });
+  $("#send").textContent = "Kirim";
+  $("#error").textContent = error;
+}
+
+function setupNoButton() {
+  const no = $("#no");
+  const slot = $("#slot");
+  const GAP = 16;
+  let moves = 0;
+  let offset = [0, 0];
+  let dodgedPress = false;
+
+  // Posisi tujuan, bukan posisi di tengah animasi.
+  function currentBox() {
+    const { left, top } = slot.getBoundingClientRect();
+    return { x: left + offset[0], y: top + offset[1], w: no.offsetWidth, h: no.offsetHeight };
+  }
+
+  // visualViewport = area yang benar-benar terlihat, termasuk saat keyboard HP terbuka.
+  function visibleArea() {
+    const v = window.visualViewport;
+    return v
+      ? { x: v.offsetLeft, y: v.offsetTop, w: v.width, h: v.height }
+      : { x: 0, y: 0, w: innerWidth, h: innerHeight };
+  }
+
+  function relocate() {
+    const box = currentBox();
+    const area = visibleArea();
+    const base = slot.getBoundingClientRect();
+    const overlaps = (x, y, selector) => {
+      const r = $(selector).getBoundingClientRect();
+      return x < r.right + GAP && x + box.w > r.left - GAP && y < r.bottom + GAP && y + box.h > r.top - GAP;
+    };
+    const required = [".phone", "#send"];
+    // Utamakan tempat yang juga tidak menutupi teks; longgarkan kalau layar sempit.
+    for (const obstacles of [[...required, "#note", "#error", "header", "h2"], [...required, "#note", "#error"], required]) {
+      for (let i = 0; i < 300; i++) {
+        const x = area.x + GAP + Math.random() * Math.max(0, area.w - box.w - GAP * 2);
+        const y = area.y + GAP + Math.random() * Math.max(0, area.h - box.h - GAP * 2);
+        const farEnough = Math.hypot(x - box.x, y - box.y) > 90;
+        if (farEnough && !obstacles.some((selector) => overlaps(x, y, selector))) {
+          offset = [x - base.left, y - base.top];
+          no.style.transform = `translate(${offset[0]}px, ${offset[1]}px)`;
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function dodge() {
+    if (no.disabled || moves >= 5 || !relocate()) return false;
+    moves++;
+    return true;
+  }
+
+  no.addEventListener("pointerdown", () => { dodgedPress = dodge(); });
+  no.addEventListener("click", (event) => {
+    // detail 0 = keyboard atau pembaca layar, langsung diterima.
+    if (dodgedPress && event.detail !== 0) return;
+    showMessage("Siap, makasih sudah isi surveinya :)");
+  });
+
+  main.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || !no.isConnected) return;
+    const { x, y, w, h } = currentBox();
+    const dx = Math.max(x - event.clientX, 0, event.clientX - x - w);
+    const dy = Math.max(y - event.clientY, 0, event.clientY - y - h);
+    if (Math.hypot(dx, dy) < 28) dodge();
+  });
+
+  // Keyboard terbuka atau layar diputar: tarik tombol kembali ke area terlihat.
+  (window.visualViewport ?? window).addEventListener("resize", () => {
+    if (!moves || !no.isConnected) return;
+    const { x, y, w, h } = currentBox();
+    const area = visibleArea();
+    if (x < area.x || y < area.y || x + w > area.x + area.w || y + h > area.y + area.h) relocate();
+  });
+}
+
+showQuestion(0);
+</script>
+</body>
+</html>
